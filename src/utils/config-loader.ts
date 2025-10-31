@@ -7,6 +7,13 @@ import { AppConfig } from '@/types'
 
 // ==================== DEFAULT CONFIGURATION VALUES ====================
 
+// Server defaults
+const DEFAULT_SERVER_PORT = 3000
+const DEFAULT_SERVER_HOST = '0.0.0.0'
+
+// Switch defaults
+const DEFAULT_SWITCH_IP = '192.168.1.100'
+
 // MQTT defaults
 const DEFAULT_MQTT_BROKER_URL = 'mqtt://localhost:1883'
 const DEFAULT_MQTT_KEEPALIVE = 60
@@ -34,6 +41,19 @@ const getEnvValue = (key: string): string | undefined => {
 }
 
 const applyEnvOverrides = (config: AppConfig): AppConfig => {
+  // Server Config Overrides
+  if (getEnvValue('SERVER_PORT')) {
+    config.server.port = parseInt(getEnvValue('SERVER_PORT')!, 10)
+  }
+  if (getEnvValue('SERVER_HOST')) {
+    config.server.host = getEnvValue('SERVER_HOST')!
+  }
+
+  // Switch Config Overrides
+  if (getEnvValue('SWITCH_IP')) {
+    config.switch.ip = getEnvValue('SWITCH_IP')!
+  }
+
   // MQTT Config Overrides
   if (getEnvValue('MQTT_BROKER_URL')) {
     config.mqtt.broker.url = getEnvValue('MQTT_BROKER_URL')!
@@ -114,6 +134,13 @@ const applyEnvOverrides = (config: AppConfig): AppConfig => {
 
 const applyDefaults = (config: Partial<AppConfig>): AppConfig => {
   return {
+    server: {
+      port: config.server?.port ?? DEFAULT_SERVER_PORT,
+      host: config.server?.host ?? DEFAULT_SERVER_HOST,
+    },
+    switch: {
+      ip: config.switch?.ip ?? DEFAULT_SWITCH_IP,
+    },
     mqtt: {
       broker: {
         url: config.mqtt?.broker?.url ?? DEFAULT_MQTT_BROKER_URL,
@@ -165,6 +192,16 @@ const isValidUrl = (url: string): boolean => {
 
 const validateConfig = (config: AppConfig): void => {
   const errors: string[] = []
+
+  // Server validation
+  if (config.server.port < 1 || config.server.port > 65535) {
+    errors.push('server.port must be between 1 and 65535')
+  }
+
+  // Switch validation
+  if (!config.switch.ip || config.switch.ip.trim() === '') {
+    errors.push('switch.ip is required')
+  }
 
   // MQTT validation
   if (!config.mqtt.broker.url || config.mqtt.broker.url.trim() === '') {
