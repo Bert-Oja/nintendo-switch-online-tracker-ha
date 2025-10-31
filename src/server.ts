@@ -54,6 +54,9 @@ const startServer = async () => {
   const deviceDiscovery = new DeviceDiscoveryService(mqttService, config)
   await deviceDiscovery.initializeState()
 
+  // Start continuous polling with debounce
+  deviceDiscovery.startPolling()
+
   if (config.mqtt.discovery?.enabled) {
     try {
       await deviceDiscovery.publishDiscoveryConfigs()
@@ -153,6 +156,9 @@ const startServer = async () => {
   // Graceful shutdown handlers
   const gracefulShutdown = (signal: string) => {
     logger.info({ signal }, 'Shutting down gracefully')
+
+    // Stop polling
+    deviceDiscovery.stopPolling()
 
     // Close HTTP server
     httpServer.close(() => {
