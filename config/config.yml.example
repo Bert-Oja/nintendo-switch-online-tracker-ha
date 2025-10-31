@@ -1,0 +1,38 @@
+# MQTT settings
+mqtt:
+  broker:
+    url: "mqtt://localhost:1883"
+    username: ""  # Leave empty if no authentication
+    password: ""  # Leave empty if no authentication
+  options:
+    keepalive: 60
+    reconnectPeriod: 1000
+    connectTimeout: 30000
+  publishing:
+    topic: "nintendo/switch/online_status"
+    qos: 1  # 0, 1, or 2
+    retain: true  # Retain last message on broker
+  # Home Assistant MQTT Discovery (optional)
+  discovery:
+    enabled: true  # Set to false to disable auto-discovery
+    prefix: "homeassistant"  # Discovery prefix (default: homeassistant)
+    device:
+      name: "Nintendo Switch"
+      manufacturer: "Nintendo"
+      model: "Switch"
+      identifiers:
+        - "nintendo_switch_online_status"
+      sw_version: "1.0.0"
+
+# Logging settings
+logging:
+  level: "info"  # trace, debug, info, warn, error
+  format: "json"  # json or pretty
+  file:
+    enabled: false
+    path: "./logs/app.log"
+    maxSize: "10m"
+    maxFiles: 5
+
+# Timezone (IANA timezone format)
+timezone: "America/New_York"

@@ -1,0 +1,16 @@
+{
+  "recommendations": [
+    "dbaeumer.vscode-eslint",
+    "esbenp.prettier-vscode",
+    "bierner.markdown-mermaid",
+    "davidanson.vscode-markdownlint",
+    "fill-labs.dependi",
+    "github.vscode-github-actions",
+    "ionutvmi.path-autocomplete",
+    "mechatroner.rainbow-csv",
+    "ms-azuretools.vscode-docker",
+    "usernamehw.errorlens",
+    "wayou.vscode-todo-highlight",
+    "tekumara.typos-vscode"
+  ]
+}
