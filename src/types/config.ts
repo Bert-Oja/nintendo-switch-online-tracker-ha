@@ -1,3 +1,12 @@
+export interface ServerConfig {
+  port: number
+  host: string
+}
+
+export interface SwitchConfig {
+  ip: string
+}
+
 export interface MQTTBrokerConfig {
   url: string
   username?: string
@@ -51,6 +60,8 @@ export interface LoggingConfig {
 }
 
 export interface AppConfig {
+  server: ServerConfig
+  switch: SwitchConfig
   mqtt: MQTTConfig
   logging: LoggingConfig
   timezone: string
