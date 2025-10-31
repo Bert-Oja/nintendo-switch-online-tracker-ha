@@ -13,6 +13,7 @@ const DEFAULT_SERVER_HOST = '0.0.0.0'
 
 // Switch defaults
 const DEFAULT_SWITCH_IP = '192.168.1.100'
+const DEFAULT_SWITCH_POLLING_INTERVAL = 5000
 
 // MQTT defaults
 const DEFAULT_MQTT_BROKER_URL = 'mqtt://localhost:1883'
@@ -52,6 +53,12 @@ const applyEnvOverrides = (config: AppConfig): AppConfig => {
   // Switch Config Overrides
   if (getEnvValue('SWITCH_IP')) {
     config.switch.ip = getEnvValue('SWITCH_IP')!
+  }
+  if (getEnvValue('SWITCH_POLLING_INTERVAL')) {
+    config.switch.polling.interval = parseInt(
+      getEnvValue('SWITCH_POLLING_INTERVAL')!,
+      10
+    )
   }
 
   // MQTT Config Overrides
@@ -140,6 +147,10 @@ const applyDefaults = (config: Partial<AppConfig>): AppConfig => {
     },
     switch: {
       ip: config.switch?.ip ?? DEFAULT_SWITCH_IP,
+      polling: {
+        interval:
+          config.switch?.polling?.interval ?? DEFAULT_SWITCH_POLLING_INTERVAL,
+      },
     },
     mqtt: {
       broker: {
@@ -201,6 +212,9 @@ const validateConfig = (config: AppConfig): void => {
   // Switch validation
   if (!config.switch.ip || config.switch.ip.trim() === '') {
     errors.push('switch.ip is required')
+  }
+  if (config.switch.polling.interval <= 0) {
+    errors.push('switch.polling.interval must be greater than 0')
   }
 
   // MQTT validation
