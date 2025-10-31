@@ -8,8 +8,14 @@ import { getLogger } from '@/utils/logger'
 
 import { MQTTService } from './mqtt'
 
+const DEBOUNCE_DELAY_MS = 30000 // 30 seconds
+
 export class DeviceDiscoveryService {
   private logger = getLogger()
+  private pollingInterval: NodeJS.Timeout | null = null
+  private lastRawState: boolean | null = null
+  private currentPublishedState: boolean | null = null
+  private stateStableTimestamp: number | null = null
 
   constructor(
     private mqtt: MQTTService,
@@ -19,7 +25,9 @@ export class DeviceDiscoveryService {
     this.mqtt.onReconnect(async () => {
       this.logger.info('MQTT reconnected, republishing current state...')
       try {
-        await this.publishStatus()
+        if (this.currentPublishedState !== null) {
+          await this.publishStatusToMQTT(this.currentPublishedState)
+        }
       } catch (error) {
         this.logger.error(
           { error },
@@ -31,7 +39,6 @@ export class DeviceDiscoveryService {
 
   private async isDeviceOnline(): Promise<boolean> {
     // Ping the Nintendo Switch at the configured IP address
-
     const pingResult = await ping.promise.probe(this.config.switch.ip, {
       timeout: 2,
     })
@@ -39,17 +46,11 @@ export class DeviceDiscoveryService {
   }
 
   /**
-   * Publish current status to MQTT and broadcast to WebSocket clients
+   * Publish status to MQTT broker
    */
-  private async publishStatus(): Promise<void> {
-    const currentState = await this.isDeviceOnline()
-
-    if (!currentState) {
-      throw new Error('Cannot publish status: state not initialized')
-    }
-
+  private async publishStatusToMQTT(isOnline: boolean): Promise<void> {
     const payload = {
-      status: currentState ? 'online' : 'offline',
+      status: isOnline ? 'online' : 'offline',
     }
 
     // Publish to MQTT
@@ -64,10 +65,88 @@ export class DeviceDiscoveryService {
   }
 
   /**
-   * Initialize state on first run
+   * Initialize state on first run - publishes immediately
    */
   async initializeState() {
-    await this.publishStatus()
+    const currentState = await this.isDeviceOnline()
+    this.lastRawState = currentState
+    this.currentPublishedState = currentState
+    this.stateStableTimestamp = Date.now()
+
+    await this.publishStatusToMQTT(currentState)
+    this.logger.info(
+      { status: currentState ? 'online' : 'offline' },
+      'Initial device state published'
+    )
+  }
+
+  /**
+   * Start polling the device status
+   * Polls every interval and updates MQTT when state is stable for 30 seconds
+   */
+  public startPolling(): void {
+    if (this.pollingInterval !== null) {
+      this.logger.warn('Polling already started')
+      return
+    }
+
+    const pollingInterval = this.config.switch.polling.interval
+
+    this.pollingInterval = setInterval(async () => {
+      try {
+        const rawState = await this.isDeviceOnline()
+
+        // State changed
+        if (rawState !== this.lastRawState) {
+          this.logger.debug(
+            { newState: rawState ? 'online' : 'offline' },
+            'Device state changed'
+          )
+          this.lastRawState = rawState
+          this.stateStableTimestamp = Date.now()
+          return
+        }
+
+        // State is stable, check if 30 seconds have passed
+        if (
+          this.stateStableTimestamp !== null &&
+          Date.now() - this.stateStableTimestamp >= DEBOUNCE_DELAY_MS
+        ) {
+          // State has been stable for 30+ seconds
+          if (rawState !== this.currentPublishedState) {
+            this.logger.info(
+              {
+                previousState: this.currentPublishedState
+                  ? 'online'
+                  : 'offline',
+                newState: rawState ? 'online' : 'offline',
+              },
+              'Device state stable for 30 seconds, publishing update'
+            )
+            this.currentPublishedState = rawState
+            await this.publishStatusToMQTT(rawState)
+          }
+        }
+      } catch (error) {
+        this.logger.error({ error }, 'Error during device polling')
+      }
+    }, pollingInterval)
+
+    this.logger.info(
+      { interval: pollingInterval, debounceDelay: DEBOUNCE_DELAY_MS },
+      'Device polling started'
+    )
+  }
+
+  /**
+   * Stop polling the device
+   */
+  public stopPolling(): void {
+    if (this.pollingInterval !== null) {
+      clearInterval(this.pollingInterval)
+      this.pollingInterval = null
+      this.logger.info('Device polling stopped')
+    }
   }
 
   public async publishDiscoveryConfigs() {
@@ -82,7 +161,7 @@ export class DeviceDiscoveryService {
 
     try {
       await this.mqtt.publishDiscoveryConfig('sensor', 'online_status', {
-        name: 'Nintnedo Switch Online Status',
+        name: 'Nintendo Switch Online Status',
         unique_id: 'nintendo_switch_online_status',
         state_topic: stateTopic,
         value_template: '{{ value_json.status }}',
