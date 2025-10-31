@@ -6,6 +6,8 @@ server:
 # Switch settings
 switch:
   ip: "192.168.1.10"  # Static IP of your Nintendo Switch on the local network
+  polling:
+    interval: 5000  # Milliseconds between pings (5000 = 5 seconds)
 
 # MQTT settings
 mqtt:

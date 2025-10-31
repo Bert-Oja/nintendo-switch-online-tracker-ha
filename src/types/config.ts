@@ -3,8 +3,13 @@ export interface ServerConfig {
   host: string
 }
 
+export interface PollingConfig {
+  interval: number // milliseconds between pings
+}
+
 export interface SwitchConfig {
   ip: string
+  polling: PollingConfig
 }
 
 export interface MQTTBrokerConfig {
