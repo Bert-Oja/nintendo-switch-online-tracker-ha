@@ -206,31 +206,288 @@ npm run build
 npm start
 ```
 
-### Docker (Optional)
+### Docker
 
-If you want to run this in Docker, create a `Dockerfile`:
+Running the application in Docker ensures consistency across different environments.
+
+#### Step 1: Create a Dockerfile
+
+Create a file named `Dockerfile` in the project root:
 
 ```dockerfile
+# Build stage
+FROM node:25-alpine AS builder
+
+WORKDIR /build
+
+COPY package*.json ./
+RUN npm ci
+
+COPY . .
+RUN npm run build
+
+# Runtime stage
 FROM node:25-alpine
 
 WORKDIR /app
 
+RUN apk add --no-cache iputils
+
 COPY package*.json ./
 RUN npm ci --only=production
 
-COPY dist ./dist
+COPY --from=builder /build/dist ./dist
+
+EXPOSE 3000
 
 CMD ["node", "dist/index.js"]
 ```
 
-Build and run:
+#### Step 2: Build the Docker Image
 
 ```bash
-docker build -t nintendo-switch-tracker .
+docker build -t nintendo-switch-tracker:latest .
+```
+
+To build with a specific version tag:
+
+```bash
+docker build -t nintendo-switch-tracker:1.0.0 .
+```
+
+#### Step 3: Run the Container
+
+**Basic run command:**
+
+```bash
 docker run -d \
-  -v $(pwd)/config:/app/config \
+  --name nintendo-switch-tracker \
   -p 3000:3000 \
-  nintendo-switch-tracker
+  -v $(pwd)/config:/app/config \
+  nintendo-switch-tracker:latest
+```
+
+**Run with environment variables:**
+
+```bash
+docker run -d \
+  --name nintendo-switch-tracker \
+  -p 3000:3000 \
+  -v $(pwd)/config:/app/config \
+  -e APP_MQTT_BROKER_URL=mqtt://mqtt-broker:1883 \
+  -e APP_SWITCH_IP=192.168.1.10 \
+  -e APP_LOGGING_LEVEL=debug \
+  nintendo-switch-tracker:latest
+```
+
+**Run with log file output:**
+
+```bash
+docker run -d \
+  --name nintendo-switch-tracker \
+  -p 3000:3000 \
+  -v $(pwd)/config:/app/config \
+  -v $(pwd)/logs:/app/logs \
+  -e APP_LOGGING_FILE_ENABLED=true \
+  nintendo-switch-tracker:latest
+```
+
+**Run with network access to local services:**
+
+```bash
+docker run -d \
+  --name nintendo-switch-tracker \
+  -p 3000:3000 \
+  --network host \
+  -v $(pwd)/config:/app/config \
+  nintendo-switch-tracker:latest
+```
+
+#### Container Management Commands
+
+**View logs:**
+
+```bash
+docker logs nintendo-switch-tracker
+docker logs -f nintendo-switch-tracker  # Follow logs in real-time
+```
+
+**Check container status:**
+
+```bash
+docker ps | grep nintendo-switch-tracker
+```
+
+**Test health endpoint:**
+
+```bash
+docker exec nintendo-switch-tracker curl http://localhost:3000/health
+```
+
+**Stop container:**
+
+```bash
+docker stop nintendo-switch-tracker
+```
+
+**Start container:**
+
+```bash
+docker start nintendo-switch-tracker
+```
+
+**Remove container:**
+
+```bash
+docker stop nintendo-switch-tracker
+docker rm nintendo-switch-tracker
+```
+
+**View resource usage:**
+
+```bash
+docker stats nintendo-switch-tracker
+```
+
+#### Docker Compose (Recommended)
+
+For easier management, use Docker Compose. Create a `docker-compose.yml` file:
+
+```yaml
+version: '3.8'
+
+services:
+  nintendo-switch-tracker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: nintendo-switch-tracker:latest
+    container_name: nintendo-switch-tracker
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./config:/app/config
+      - ./logs:/app/logs
+    environment:
+      - APP_MQTT_BROKER_URL=mqtt://mosquitto:1883
+      - APP_SWITCH_IP=192.168.1.10
+      - APP_LOGGING_LEVEL=info
+      - APP_LOGGING_FILE_ENABLED=true
+    depends_on:
+      - mosquitto
+    networks:
+      - switch-network
+
+  mosquitto:
+    image: eclipse-mosquitto:latest
+    container_name: mosquitto
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+      - "9001:9001"
+    volumes:
+      - ./mosquitto/config:/mosquitto/config
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_logs:/mosquitto/log
+    networks:
+      - switch-network
+
+volumes:
+  mosquitto_data:
+  mosquitto_logs:
+
+networks:
+  switch-network:
+    driver: bridge
+```
+
+**Build and start with Docker Compose:**
+
+```bash
+# Build the image and start all services
+docker-compose up -d
+
+# View logs
+docker-compose logs -f nintendo-switch-tracker
+
+# Stop services
+docker-compose down
+
+# Rebuild after code changes
+docker-compose up -d --build
+```
+
+#### Docker with Home Assistant
+
+If running Home Assistant in Docker, use the same network:
+
+```yaml
+version: '3.8'
+
+services:
+  nintendo-switch-tracker:
+    build: ./nintendo-switch-tracker
+    image: nintendo-switch-tracker:latest
+    container_name: nintendo-switch-tracker
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./nintendo-switch-tracker/config:/app/config
+    environment:
+      - APP_MQTT_BROKER_URL=mqtt://homeassistant:1883
+      - APP_SWITCH_IP=192.168.1.10
+    networks:
+      - homeassistant
+
+networks:
+  homeassistant:
+    external: true
+```
+
+First, create the Home Assistant network (if using standalone Docker):
+
+```bash
+docker network create homeassistant
+```
+
+Then start the container on the same network as Home Assistant.
+
+#### Troubleshooting Docker
+
+**Container exits immediately:**
+
+```bash
+docker logs nintendo-switch-tracker
+```
+
+Check the error messages and ensure:
+- `config/config.yml` exists and is valid
+- MQTT broker is reachable from the container
+- Configuration values are correct
+
+**Cannot reach MQTT broker:**
+
+Use the container's network name instead of `localhost`:
+- `mqtt://mosquitto:1883` (if using docker-compose)
+- `mqtt://host.docker.internal:1883` (if broker is on host machine)
+
+**Permission denied on volume mounts:**
+
+Ensure the volume directories exist and are readable:
+
+```bash
+mkdir -p config logs
+chmod 755 config logs
+```
+
+**Build fails:**
+
+Clear Docker cache and rebuild:
+
+```bash
+docker build --no-cache -t nintendo-switch-tracker:latest .
 ```
 
 ## API Endpoints

@@ -1,0 +1,51 @@
+version: '3.8'
+
+services:
+  nintendo-switch-tracker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: nintendo-switch-tracker:latest
+    container_name: nintendo-switch-tracker
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./config:/app/config
+      - ./logs:/app/logs
+    environment:
+      - APP_MQTT_BROKER_URL=mqtt://mosquitto:1883
+      - APP_SWITCH_IP=192.168.1.10
+      - APP_LOGGING_LEVEL=info
+      - APP_LOGGING_FILE_ENABLED=true
+    depends_on:
+      - mosquitto
+    networks:
+      - switch-network
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000/health', (r) => {if (r.statusCode !== 200) throw new Error(r.statusCode)})"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  mosquitto:
+    image: eclipse-mosquitto:latest
+    container_name: mosquitto
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+      - "9001:9001"
+    volumes:
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_logs:/mosquitto/log
+    networks:
+      - switch-network
+
+volumes:
+  mosquitto_data:
+  mosquitto_logs:
+
+networks:
+  switch-network:
+    driver: bridge
